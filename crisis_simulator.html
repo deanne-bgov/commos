@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BARMM Crisis Simulator — Community OS</title>
+<style>
+  :root {
+    --bg:        #f5f5f7;
+    --sidebar:   #ffffff;
+    --surface:   #ffffff;
+    --surface2:  #f2f2f2;
+    --border:    rgba(0,0,0,0.08);
+    --border2:   rgba(0,0,0,0.14);
+    --text:      #1d1d1f;
+    --text2:     #3d3d3f;
+    --muted:     #86868b;
+    --dim:       #aeaeb2;
+    --accent:    #e8640a;
+    --green:     #28a745;
+    --green-bg:  #f0faf4;
+    --red:       #d93025;
+    --red-bg:    #fff5f5;
+    --blue:      #0071e3;
+    --blue-bg:   #f0f6ff;
+    --crisis:    #d93025;
+    --crisis-bg: #fff1f0;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.07),0 1px 2px rgba(0,0,0,0.04);
+    --sans: -apple-system,'Helvetica Neue',Helvetica,Arial,sans-serif;
+    --mono: 'SF Mono','Menlo','Monaco','Courier New',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;}
+
+  /* TITLEBAR */
+  .titlebar{height:52px;background:rgba(255,255,255,0.9);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:14px;position:sticky;top:0;z-index:50;}
+  .traffic-lights{display:flex;gap:6px;align-items:center;flex-shrink:0;}
+  .tl{width:12px;height:12px;border-radius:50%;}
+  .tl-red{background:#ff5f57;border:.5px solid rgba(0,0,0,.1);}
+  .tl-yel{background:#febc2e;border:.5px solid rgba(0,0,0,.1);}
+  .tl-grn{background:#28c840;border:.5px solid rgba(0,0,0,.1);}
+  .tb-div{width:1px;height:22px;background:var(--border2);margin:0 4px;}
+  .tb-app{font-size:13px;font-weight:600;color:var(--text);letter-spacing:-.2px;}
+  .tb-doc{font-size:12px;color:var(--muted);}
+  .tb-right{margin-left:auto;display:flex;align-items:center;gap:12px;}
+  .tb-badge{font-size:10px;font-weight:500;background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:2px 7px;color:var(--muted);font-family:var(--mono);}
+  .tb-time{font-family:var(--mono);font-size:11px;color:var(--muted);}
+  .status-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2.5s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  /* LAYOUT */
+  .main{display:grid;grid-template-columns:296px 1fr;min-height:calc(100vh - 52px);}
+
+  /* SIDEBAR */
+  .sidebar{background:var(--sidebar);border-right:1px solid var(--border);padding:18px 16px;display:flex;flex-direction:column;gap:20px;overflow-y:auto;}
+  .sec-label{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+  .panel-section{display:flex;flex-direction:column;}
+
+  /* CRISIS BUTTON */
+  .crisis-btn{display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:9px;border:1px solid rgba(217,48,37,.25);background:var(--crisis-bg);color:var(--crisis);font-family:var(--sans);font-size:12px;font-weight:500;cursor:pointer;transition:all .18s;width:100%;}
+  .crisis-btn:hover{background:#ffe8e6;border-color:rgba(217,48,37,.45);}
+  .crisis-btn.active{background:var(--crisis);color:#fff;border-color:var(--crisis);box-shadow:0 2px 12px rgba(217,48,37,.28);}
+  .crisis-icon{font-size:13px;flex-shrink:0;}
+  .crisis-ind{width:6px;height:6px;border-radius:50%;background:currentColor;margin-left:auto;opacity:0;animation:pulse 1s infinite;transition:opacity .2s;}
+  .crisis-btn.active .crisis-ind{opacity:1;}
+
+  /* ALERT */
+  .alert-banner{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:8px;background:var(--crisis-bg);border:1px solid rgba(217,48,37,.2);font-size:11px;color:#7a1e1e;line-height:1.5;opacity:0;transform:translateY(-4px);transition:all .32s ease;pointer-events:none;margin-top:8px;}
+  .alert-banner.show{opacity:1;transform:none;pointer-events:all;}
+  .alert-banner strong{color:var(--crisis);}
+
+  /* CONTROLS */
+  .control-group{display:flex;flex-direction:column;gap:12px;}
+  .control-item{display:flex;flex-direction:column;gap:5px;}
+  .control-row{display:flex;justify-content:space-between;align-items:center;}
+  .control-name{font-size:12px;font-weight:500;color:var(--text2);}
+  .control-chip{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--blue);background:var(--blue-bg);border:1px solid rgba(0,113,227,.18);padding:1px 7px;border-radius:4px;transition:all .2s;}
+  .control-chip.crisis{color:var(--crisis);background:var(--crisis-bg);border-color:rgba(217,48,37,.2);}
+  .control-hint{font-size:10px;color:var(--dim);}
+
+  input[type=range]{-webkit-appearance:none;width:100%;height:4px;background:var(--surface2);border-radius:2px;outline:none;cursor:pointer;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;border:1.5px solid var(--blue);box-shadow:0 1px 4px rgba(0,0,0,.15);cursor:pointer;}
+
+  /* STAT TILES */
+  .stat-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .stat-tile{background:var(--surface2);border-radius:10px;padding:10px 12px;border:1px solid var(--border);}
+  .stl{font-size:9px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:4px;}
+  .stv{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--text);}
+  .stv.green{color:var(--green);}
+  .stv.red{color:var(--red);}
+  .sts{font-size:9px;color:var(--muted);margin-top:2px;}
+
+  /* TIMELINE */
+  .time-strip{display:flex;gap:3px;background:var(--surface2);border-radius:8px;padding:3px;border:1px solid var(--border);}
+  .time-btn{flex:1;padding:5px 2px;background:transparent;border:none;color:var(--muted);font-family:var(--sans);font-size:10px;font-weight:500;border-radius:5px;cursor:pointer;transition:all .15s;text-align:center;}
+  .time-btn:hover{color:var(--text);background:rgba(0,0,0,.04);}
+  .time-btn.active{background:#fff;color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.1);font-weight:600;}
+
+  .data-note{font-size:10px;color:var(--dim);display:flex;align-items:center;gap:5px;margin-top:auto;padding-top:4px;}
+  .note-dot{width:4px;height:4px;border-radius:50%;background:var(--dim);flex-shrink:0;}
+
+  /* CONTENT */
+  .content{padding:18px 20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;}
+
+  /* CRISIS TOP BANNER */
+  .crisis-top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:var(--crisis-bg);border:1px solid rgba(217,48,37,.2);font-size:12px;color:#7a1e1e;opacity:0;transform:translateY(-5px);transition:all .32s ease;}
+  .crisis-top.show{opacity:1;transform:none;}
+  .crisis-top strong{color:var(--crisis);}
+
+  /* METRIC CARDS */
+  .top-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+  .metric-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:15px 17px;box-shadow:var(--shadow-sm);transition:all .25s;}
+  .metric-card.crisis-state{border-color:rgba(217,48,37,.3);background:var(--crisis-bg);}
+  .metric-card.good-state{border-color:rgba(40,167,69,.25);background:var(--green-bg);}
+  .mc-label{font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+  .mc-val{font-size:22px;font-weight:700;color:var(--text);line-height:1;letter-spacing:-.4px;}
+  .mc-val.crisis-col{color:var(--crisis);}
+  .mc-val.green-col{color:var(--green);}
+  .mc-change{font-size:11px;margin-top:6px;color:var(--muted);}
+  .mc-change.up{color:var(--red);}
+  .mc-change.down{color:var(--green);}
+
+  /* COVERAGE BAR */
+  .cov-track{height:5px;background:var(--surface2);border-radius:3px;overflow:hidden;margin-top:8px;border:1px solid var(--border);}
+  .cov-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#28a745,#52d68a);transition:width .5s cubic-bezier(.4,0,.2,1);}
+  .cov-pct{font-size:10px;color:var(--muted);margin-top:5px;}
+
+  /* CARD */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow-sm);}
+  .card-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:13px;}
+  .card-title{font-size:12px;font-weight:600;color:var(--text);}
+  .card-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+  .card-leg{display:flex;gap:12px;}
+  .leg-item{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);}
+  .leg-swatch{width:20px;height:2px;border-radius:1px;}
+
+  canvas{width:100%!important;display:block;}
+
+  /* TWO-COL */
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+
+  /* RIPPLE */
+  #ripple-canvas{border-radius:8px;background:#fafafa;border:1px solid var(--border);width:100%;}
+
+  /* SUPPLY CHAIN */
+  .chain{display:flex;align-items:stretch;gap:1px;margin-top:6px;}
+  .chain-node{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 5px;text-align:center;min-width:0;transition:all .3s;}
+  .cn-name{font-size:8px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;letter-spacing:.03em;}
+  .cn-price{font-family:var(--mono);font-size:12px;font-weight:700;margin-top:3px;color:var(--text);}
+  .chain-node.cn-crisis{background:var(--crisis-bg);border-color:rgba(217,48,37,.2);}
+  .chain-node.cn-crisis .cn-price{color:var(--crisis);}
+  .chain-sep{display:flex;align-items:center;color:var(--dim);font-size:10px;padding:0 1px;flex-shrink:0;}
+
+  /* SCORECARD */
+  .score-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px;}
+  .score-item{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;}
+  .sc-label{font-size:8px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);line-height:1.3;}
+  .sc-track{width:100%;height:3px;background:var(--surface2);border-radius:2px;overflow:hidden;border:1px solid var(--border);}
+  .sc-fill{height:100%;border-radius:2px;transition:width .55s ease;}
+  .sc-num{font-family:var(--mono);font-size:12px;font-weight:700;}
+
+  /* DIVIDER */
+  .divider{border:none;border-top:1px solid var(--border);margin:12px 0;}
+
+  /* INSIGHT */
+  .insight{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.55;}
+  .insight strong{color:var(--text2);font-weight:600;}
+
+  /* FLASH */
+  #crisis-flash{position:fixed;inset:0;background:rgba(217,48,37,.05);pointer-events:none;opacity:0;transition:opacity .4s;z-index:200;}
+  #crisis-flash.show{opacity:1;}
+
+  @keyframes shake{0%,100%{transform:translateX(0)}30%{transform:translateX(-4px)}70%{transform:translateX(4px)}}
+
+  @media(max-width:900px){
+    .main{grid-template-columns:1fr;}
+    .top-row{grid-template-columns:1fr 1fr;}
+    .two-col{grid-template-columns:1fr;}
+    .score-grid{grid-template-columns:repeat(3,1fr);}
+  }
+</style>
+</head>
+<body>
+
+<div id="crisis-flash"></div>
+
+<!-- TITLEBAR -->
+<div class="titlebar">
+  <div class="traffic-lights">
+    <div class="tl tl-red"></div>
+    <div class="tl tl-yel"></div>
+    <div class="tl tl-grn"></div>
+  </div>
+  <div class="tb-div"></div>
+  <div class="tb-app">Community OS</div>
+  <div class="tb-doc">— BARMM Emergency Rice Subsidy · Gulf War Scenario</div>
+  <div class="tb-right">
+    <div class="tb-badge">Crisis Simulator v0.1</div>
+    <div class="status-dot"></div>
+    <div class="tb-time" id="clock"></div>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="panel-section">
+      <div class="sec-label">Crisis Event</div>
+      <button class="crisis-btn" id="crisis-btn" onclick="toggleCrisis()">
+        <span class="crisis-icon">⚡</span>
+        <span>Inject: Gulf War Escalates</span>
+        <span class="crisis-ind"></span>
+      </button>
+      <div class="alert-banner" id="alert-banner">
+        <span style="font-size:12px;flex-shrink:0;margin-top:1px">⚠</span>
+        <span><strong>Active</strong> — Fuel +32% · Freight +28% · Import rice +18% · Supply chain disrupted</span>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="sec-label">Subsidy Allocation</div>
+      <div class="control-group">
+        <div class="control-item">
+          <div class="control-row">
+            <span class="control-name">LGU Budget</span>
+            <span class="control-chip" id="budget-chip">₱20M</span>
+          </div>
+          <input type="range" id="budget-slider" min="20" max="2000" value="20" step="10" oninput="update()">
+          <div class="control-hint">₱20M – ₱2,000M · drag to explore</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="sec-label">Parameters</div>
+      <div class="control-group">
+        <div class="control-item">
+          <div class="control-row">
+            <span class="control-name">Target households</span>
+            <span class="control-chip" id="target-chip">50%</span>
+          </div>
+          <input type="range" id="target-slider" min="10" max="100" value="50" step="5" oninput="update()">
+          <div class="control-hint">Bottom X% of 865K BARMM households</div>
+        </div>
+        <div class="control-item">
+          <div class="control-row">
+            <span class="control-name">Duration</span>
+            <span class="control-chip" id="duration-chip">3 months</span>
+          </div>
+          <input type="range" id="duration-slider" min="1" max="12" value="3" step="1" oninput="update()">
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="sec-label">Budget Analysis</div>
+      <div class="stat-pair">
+        <div class="stat-tile">
+          <div class="stl">Required</div>
+          <div class="stv" id="required-val">—</div>
+          <div class="sts">to hit target</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stl">Gap / Surplus</div>
+          <div class="stv" id="gap-val">—</div>
+          <div class="sts" id="gap-sub">vs. budget</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="sec-label">Timeline Snapshot</div>
+      <div class="time-strip">
+        <button class="time-btn active" onclick="setTime(0,this)">Mo 1</button>
+        <button class="time-btn" onclick="setTime(1,this)">Mo 2</button>
+        <button class="time-btn" onclick="setTime(2,this)">Mo 3</button>
+        <button class="time-btn" onclick="setTime(3,this)">Mo 6</button>
+        <button class="time-btn" onclick="setTime(4,this)">Mo 12</button>
+      </div>
+      <div class="stat-pair" style="margin-top:8px">
+        <div class="stat-tile">
+          <div class="stl">Price / kg</div>
+          <div class="stv" id="tl-price">—</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stl">Status</div>
+          <div class="sts" id="tl-note" style="font-size:10px;color:var(--text2);margin-top:2px;line-height:1.4">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="data-note">
+      <div class="note-dot"></div>
+      PSA BARMM palay 2024 · 865K HH · 4.5M pop.
+    </div>
+
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <div class="crisis-top" id="crisis-top">
+      <span style="font-size:13px;flex-shrink:0">⚡</span>
+      <span><strong>Gulf War Crisis Active</strong> — All projections recalculated live. Rice +₱8.60/kg (+18%). Fuel and freight elevated.</span>
+    </div>
+
+    <!-- Metric row -->
+    <div class="top-row">
+      <div class="metric-card" id="card-price">
+        <div class="mc-label">Rice price / kg</div>
+        <div class="mc-val" id="price-val">₱48.00</div>
+        <div class="mc-change" id="price-change">Baseline 2024 avg · PSA BARMM</div>
+      </div>
+      <div class="metric-card" id="card-hh">
+        <div class="mc-label">Households covered</div>
+        <div class="mc-val green-col" id="hh-val">0</div>
+        <div class="cov-track"><div class="cov-fill" id="cov-bar" style="width:0%"></div></div>
+        <div class="cov-pct" id="cov-pct">0% of BARMM</div>
+      </div>
+      <div class="metric-card" id="card-meal">
+        <div class="mc-label">Cost per meal (rice)</div>
+        <div class="mc-val" id="meal-val">₱5.76</div>
+        <div class="mc-change" id="meal-change">120 g · 3 meals / day / person</div>
+      </div>
+    </div>
+
+    <!-- Price chart -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Rice retail price — 12-month trajectory</div>
+          <div class="card-sub">Baseline · crisis shock · subsidized intervention</div>
+        </div>
+        <div class="card-leg">
+          <div class="leg-item"><div class="leg-swatch" style="background:#aeaeb2"></div>Baseline</div>
+          <div class="leg-item"><div class="leg-swatch" style="background:#d93025"></div>Crisis</div>
+          <div class="leg-item"><div class="leg-swatch" style="background:#28a745"></div>Subsidized</div>
+        </div>
+      </div>
+      <canvas id="price-chart" height="150"></canvas>
+    </div>
+
+    <!-- Ripple + Chain -->
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head" style="margin-bottom:10px">
+          <div>
+            <div class="card-title">Ripple propagation</div>
+            <div class="card-sub">Impact spread across BARMM nodes</div>
+          </div>
+        </div>
+        <canvas id="ripple-canvas" height="210"></canvas>
+        <div style="margin-top:8px;font-size:10px;color:var(--muted);">● NFA hub → provincial markets → households</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head" style="margin-bottom:8px">
+          <div>
+            <div class="card-title">Supply chain cascade</div>
+            <div class="card-sub">Price build-up from farm to consumer</div>
+          </div>
+        </div>
+        <div class="chain" id="supply-chain"></div>
+        <div class="divider"></div>
+        <div style="font-size:11px;font-weight:600;color:var(--text2);margin-bottom:2px;">Policy scorecard</div>
+        <div class="score-grid" id="scorecard"></div>
+      </div>
+    </div>
+
+    <!-- Budget chart -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Budget adequacy by coverage level</div>
+          <div class="card-sub">Green = budget sufficient · Red = shortfall · Blue line = current budget</div>
+        </div>
+      </div>
+      <canvas id="budget-chart" height="130"></canvas>
+      <div class="insight" id="budget-insight"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const TOTAL_HH=865385, KG_PER_HH_MO=56.2, BASELINE=48, NFA=35, SPIKE=8.60, KG_MEAL=0.12;
+let crisisOn=false, timeIdx=0;
+const TM=[1,2,3,6,12], TL=['Month 1','Month 2','Month 3','Month 6','Month 12'];
+
+function tick(){const n=new Date();document.getElementById('clock').textContent=n.toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});}
+setInterval(tick,1000);tick();
+function lerp(a,b,t){return a+(b-a)*t;}
+function fmtHH(n){return n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(0)+'K':n.toFixed(0);}
+function fmtM(n){return n>=1000?(n/1000).toFixed(1)+'B':n.toFixed(0)+'M';}
+
+function toggleCrisis(){
+  crisisOn=!crisisOn;
+  document.getElementById('crisis-btn').classList.toggle('active',crisisOn);
+  document.getElementById('alert-banner').classList.toggle('show',crisisOn);
+  document.getElementById('crisis-top').classList.toggle('show',crisisOn);
+  const fl=document.getElementById('crisis-flash');
+  if(crisisOn){
+    fl.classList.add('show');setTimeout(()=>fl.classList.remove('show'),500);
+    const c=document.querySelector('.content');
+    c.style.animation='none';void c.offsetWidth;c.style.animation='shake .28s ease';
+    setTimeout(()=>c.style.animation='',300);
+  }
+  update();
+}
+
+function setTime(i,btn){
+  timeIdx=i;
+  document.querySelectorAll('.time-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  update();
+}
+
+function priceAt(mo,budget,tpct,dur){
+  if(!crisisOn)return BASELINE;
+  const crisis=BASELINE+SPIKE;
+  const chh=(tpct/100)*TOTAL_HH;
+  const need=chh*KG_PER_HH_MO*SPIKE;
+  const perMo=(budget*1e6)/dur;
+  const r=Math.min(1,perMo/need);
+  if(mo<=dur)return crisis-SPIKE*r;
+  return lerp(crisis-SPIKE*r,crisis,Math.min(1,(mo-dur)/3));
+}
+
+const _cv={};
+function animNum(id,tgt,fmt){
+  const el=document.getElementById(id);
+  const s=_cv[id]||0;_cv[id]=tgt;
+  const t0=performance.now(),D=380;
+  function step(now){
+    const p=Math.min(1,(now-t0)/D);
+    const e=1-Math.pow(1-p,3);
+    el.textContent=fmt(Math.round(lerp(s,tgt,e)));
+    if(p<1)requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+function update(){
+  const budget=+document.getElementById('budget-slider').value;
+  const tpct  =+document.getElementById('target-slider').value;
+  const dur   =+document.getElementById('duration-slider').value;
+
+  document.getElementById('budget-chip').textContent='₱'+budget+'M';
+  document.getElementById('target-chip').textContent=tpct+'%';
+  document.getElementById('duration-chip').textContent=dur+(dur===1?' month':' months');
+  ['budget-chip','target-chip','duration-chip'].forEach(id=>
+    document.getElementById(id).classList.toggle('crisis',crisisOn));
+
+  const spike=crisisOn?SPIKE:0;
+  const cur=BASELINE+spike;
+  const sub=crisisOn?(cur-NFA):0.01;
+
+  const hhCov=crisisOn
+    ? Math.min((budget*1e6/sub)/(KG_PER_HH_MO*dur),TOTAL_HH)
+    : (tpct/100)*TOTAL_HH;
+  const tgtHH=(tpct/100)*TOTAL_HH;
+  const reqM=crisisOn?(tgtHH*KG_PER_HH_MO*dur*(cur-NFA))/1e6:1;
+  const gap=budget-reqM;
+
+  document.getElementById('required-val').textContent='₱'+fmtM(reqM);
+  const gv=document.getElementById('gap-val'),gs=document.getElementById('gap-sub');
+  if(gap>=0){gv.textContent='+₱'+fmtM(gap);gv.className='stv green';gs.textContent='surplus';}
+  else{gv.textContent='-₱'+fmtM(-gap);gv.className='stv red';gs.textContent='shortfall';}
+
+  // timeline
+  const tp=priceAt(TM[timeIdx],budget,tpct,dur);
+  document.getElementById('tl-price').textContent='₱'+tp.toFixed(2);
+  document.getElementById('tl-note').textContent=
+    TM[timeIdx]>dur&&crisisOn?'Post-subsidy — price rebounds':crisisOn?'Subsidy active':'Baseline';
+
+  // price card
+  document.getElementById('price-val').textContent='₱'+cur.toFixed(2);
+  document.getElementById('price-val').className='mc-val'+(crisisOn?' crisis-col':'');
+  const pc=document.getElementById('price-change');
+  if(crisisOn){pc.textContent='▲ +₱'+spike.toFixed(2)+'/kg · Gulf War shock (+18%)';pc.className='mc-change up';}
+  else{pc.textContent='Baseline 2024 avg · PSA BARMM';pc.className='mc-change';}
+  document.getElementById('card-price').className='metric-card'+(crisisOn?' crisis-state':'');
+
+  // coverage
+  animNum('hh-val',Math.round(hhCov),fmtHH);
+  document.getElementById('cov-bar').style.width=Math.min(100,hhCov/TOTAL_HH*100)+'%';
+  const pct=(hhCov/TOTAL_HH*100).toFixed(1);
+  document.getElementById('cov-pct').textContent=pct+'% of BARMM ('+fmtHH(hhCov)+' HH)';
+  document.getElementById('card-hh').className='metric-card'+(hhCov/TOTAL_HH>0.4?' good-state':'');
+
+  // meal
+  const meal=crisisOn?NFA*KG_MEAL:BASELINE*KG_MEAL;
+  const cMeal=cur*KG_MEAL;
+  document.getElementById('meal-val').textContent='₱'+meal.toFixed(2);
+  const mc=document.getElementById('meal-change');
+  if(crisisOn){mc.textContent='Crisis ₱'+cMeal.toFixed(2)+' → subsidized ₱'+meal.toFixed(2);mc.className='mc-change down';}
+  else{mc.textContent='120 g · 3 meals / day / person';mc.className='mc-change';}
+
+  drawPriceChart(budget,tpct,dur);
+  drawRipple(hhCov,tgtHH);
+  drawBudgetChart(tpct,dur);
+  updateChain(cur);
+  updateScorecard(hhCov,budget,reqM,dur,tpct);
+
+  const ins=document.getElementById('budget-insight');
+  if(crisisOn)ins.innerHTML=`At <strong>₱${budget}M</strong>: covers <strong>${fmtHH(hhCov)} households</strong> (${pct}%) for ${dur} month${dur>1?'s':''}. Full ${tpct}% coverage requires <strong>₱${fmtM(reqM)}</strong>. ${gap<0?`Budget <strong style="color:var(--red)">short by ₱${fmtM(-gap)}</strong>.`:`Budget <strong style="color:var(--green)">sufficient</strong>.`}`;
+  else ins.innerHTML=`Baseline mode — inject the Gulf War crisis to see real subsidy requirements. At crisis prices (₱${(BASELINE+SPIKE).toFixed(2)}/kg vs NFA ₱${NFA}/kg), subsidy cost per kg is <strong>₱${(BASELINE+SPIKE-NFA).toFixed(2)}</strong>.`;
+}
+
+// PRICE CHART
+let _pc;
+function drawPriceChart(budget,tpct,dur){
+  const cvs=document.getElementById('price-chart');
+  if(!_pc)_pc=cvs.getContext('2d');
+  const ctx=_pc,W=cvs.offsetWidth,H=150;
+  cvs.width=W*devicePixelRatio;cvs.height=H*devicePixelRatio;
+  ctx.scale(devicePixelRatio,devicePixelRatio);
+  ctx.clearRect(0,0,W,H);
+  const months=[1,2,3,4,5,6,7,8,9,10,11,12];
+  const pad={l:44,r:14,t:10,b:26};
+  const cW=W-pad.l-pad.r,cH=H-pad.t-pad.b;
+  const base=months.map(()=>BASELINE);
+  const cris=months.map(()=>crisisOn?BASELINE+SPIKE:BASELINE);
+  const sub=months.map(m=>priceAt(m,budget,tpct,dur));
+  const all=[...base,...cris,...sub];
+  const lo=Math.min(...all)-2,hi=Math.max(...all)+4;
+  function px(m,v){return[pad.l+(m-1)/(months.length-1)*cW,pad.t+(1-(v-lo)/(hi-lo))*cH];}
+
+  [46,48,50,52,54,56,58,60].forEach(v=>{
+    const[,y]=px(1,v);
+    if(y<pad.t||y>pad.t+cH)return;
+    ctx.strokeStyle='rgba(0,0,0,0.05)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(W-pad.r,y);ctx.stroke();
+    ctx.fillStyle='#aeaeb2';ctx.font=`10px -apple-system,'Helvetica Neue',sans-serif`;
+    ctx.textAlign='right';ctx.fillText('₱'+v,pad.l-5,y+3);
+  });
+  ctx.fillStyle='#aeaeb2';ctx.textAlign='center';
+  [1,3,6,9,12].forEach(m=>{const[x]=px(m,lo);ctx.fillText('M'+m,x,H-7);});
+
+  if(crisisOn&&dur>0){
+    const[x1]=px(1,lo),[x2]=px(Math.min(dur,12),lo);
+    ctx.fillStyle='rgba(40,167,69,.07)';ctx.fillRect(x1,pad.t,x2-x1,cH);
+    ctx.strokeStyle='rgba(40,167,69,.3)';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    ctx.beginPath();ctx.moveTo(x2,pad.t);ctx.lineTo(x2,pad.t+cH);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='rgba(40,167,69,.6)';ctx.font=`9px -apple-system,sans-serif`;ctx.textAlign='left';
+    ctx.fillText('subsidy period',x1+4,pad.t+11);
+  }
+  function line(data,color,dash=[]){
+    ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.setLineDash(dash);
+    data.forEach((v,i)=>{const[x,y]=px(months[i],v);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+    ctx.stroke();ctx.setLineDash([]);
+  }
+  line(base,'rgba(174,174,178,.65)',[5,4]);
+  if(crisisOn)line(cris,'rgba(217,48,37,.75)');
+  line(sub,crisisOn?'rgba(40,167,69,.85)':'rgba(174,174,178,.5)');
+  if(crisisOn&&dur<11){
+    const[cx,cy]=px(dur+1,priceAt(dur+1,budget,tpct,dur));
+    ctx.fillStyle='rgba(217,48,37,.7)';ctx.font=`9px -apple-system,sans-serif`;
+    ctx.textAlign='left';ctx.fillText('↑ cliff',cx+3,cy-4);
+  }
+}
+
+// RIPPLE
+let _ra;
+function drawRipple(covHH,tgtHH){
+  if(_ra)cancelAnimationFrame(_ra);
+  const cvs=document.getElementById('ripple-canvas');
+  const ctx=cvs.getContext('2d');
+  const W=cvs.offsetWidth,H=210;
+  cvs.width=W*devicePixelRatio;cvs.height=H*devicePixelRatio;
+  ctx.scale(devicePixelRatio,devicePixelRatio);
+  const nodes=[
+    {name:'NFA Hub',x:.50,y:.10,type:'source',pop:0},
+    {name:'Cotabato',x:.50,y:.30,type:'m',pop:.18},
+    {name:'Marawi',x:.33,y:.42,type:'m',pop:.12},
+    {name:'Zamboanga',x:.15,y:.54,type:'m',pop:.10},
+    {name:'Basilan',x:.20,y:.70,type:'m',pop:.08},
+    {name:'Sulu',x:.32,y:.84,type:'m',pop:.14},
+    {name:'Tawi-Tawi',x:.52,y:.88,type:'m',pop:.09},
+    {name:'Maguindanao N',x:.66,y:.46,type:'m',pop:.15},
+    {name:'Maguindanao S',x:.76,y:.60,type:'m',pop:.14},
+  ];
+  let ripples=crisisOn?nodes.slice(1).map((n,i)=>({ni:i+1,t:0,delay:i*.14,speed:.007+(i%3)*.001})):[];
+  let fr=0;
+  function draw(){
+    fr++;ctx.clearRect(0,0,W,H);
+    ctx.strokeStyle='rgba(0,0,0,0.025)';ctx.lineWidth=1;
+    for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+    nodes.forEach((n,i)=>{
+      if(i===0)return;
+      const s=nodes[0],cov=crisisOn&&(n.pop*TOTAL_HH)<covHH;
+      ctx.strokeStyle=cov?'rgba(40,167,69,.2)':crisisOn?'rgba(217,48,37,.12)':'rgba(0,113,227,.1)';
+      ctx.lineWidth=1;ctx.setLineDash([3,5]);
+      ctx.beginPath();ctx.moveTo(s.x*W,s.y*H);ctx.lineTo(n.x*W,n.y*H);ctx.stroke();
+      ctx.setLineDash([]);
+    });
+    ripples.forEach(r=>{
+      if(fr/60<r.delay)return;
+      r.t=Math.min(1,r.t+r.speed);
+      const s=nodes[0],d=nodes[r.ni];
+      const cx=lerp(s.x*W,d.x*W,r.t),cy=lerp(s.y*H,d.y*H,r.t);
+      const cov=crisisOn&&(d.pop*TOTAL_HH)<covHH;
+      const col=cov?'40,167,69':'217,48,37';
+      ctx.beginPath();ctx.arc(cx,cy,2.5,0,Math.PI*2);ctx.fillStyle=`rgba(${col},.85)`;ctx.fill();
+      const g=ctx.createRadialGradient(cx,cy,0,cx,cy,8);
+      g.addColorStop(0,`rgba(${col},.2)`);g.addColorStop(1,`rgba(${col},0)`);
+      ctx.beginPath();ctx.arc(cx,cy,8,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+      if(r.t>=1)r.t=0;
+    });
+    nodes.forEach((n,i)=>{
+      const x=n.x*W,y=n.y*H,isSrc=n.type==='source';
+      const r=isSrc?8:5+n.pop*16;
+      const cov=!isSrc&&crisisOn&&(n.pop*TOTAL_HH)<covHH;
+      ctx.beginPath();ctx.arc(x,y,r+3.5,0,Math.PI*2);
+      ctx.strokeStyle=isSrc?'rgba(232,100,10,.25)':cov?'rgba(40,167,69,.22)':crisisOn?'rgba(217,48,37,.2)':'rgba(0,113,227,.15)';
+      ctx.lineWidth=1;ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fillStyle=isSrc?'#e8640a':cov?'#28a745':crisisOn?'#d93025':'#0071e3';
+      ctx.fill();
+      ctx.fillStyle='#1d1d1f';ctx.font=`bold 8px -apple-system,'Helvetica Neue',sans-serif`;
+      ctx.textAlign='center';ctx.fillText(n.name,x,y+r+10);
+    });
+    _ra=requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// SUPPLY CHAIN
+function updateChain(cur){
+  const el=document.getElementById('supply-chain');
+  const nodes=[
+    {n:'Farm / Import',b:28,a:5.5},
+    {n:'NFA',b:33,a:2},
+    {n:'Distributor',b:38,a:4},
+    {n:'Retailer',b:44,a:3},
+    {n:'Consumer',b:48,a:8.6},
+  ];
+  el.innerHTML=nodes.map((nd,i)=>{
+    const p=crisisOn?nd.b+nd.a:nd.b;
+    const cls=crisisOn?'cn-crisis':'';
+    return `${i>0?'<span class="chain-sep">›</span>':''}<div class="chain-node ${cls}"><div class="cn-name">${nd.n}</div><div class="cn-price">₱${p}</div></div>`;
+  }).join('');
+}
+
+// SCORECARD
+function updateScorecard(covHH,budget,reqM,dur,tpct){
+  const scores=[
+    {l:'Speed',    v:crisisOn?(dur<=3?.9:.5):.5,        c:'#0071e3'},
+    {l:'Breadth',  v:Math.min(1,covHH/TOTAL_HH*2),       c:'#28a745'},
+    {l:'Adequacy', v:Math.min(1,1-Math.max(0,(reqM-budget)/Math.max(reqM,1))), c:'#e8640a'},
+    {l:'Multiplier',v:crisisOn?.55:.7,                   c:'#8e44ad'},
+    {l:'Sustain.', v:crisisOn?(dur>6?.3:dur>3?.6:.85):.9,
+                   c:(crisisOn&&dur>6)?'#d93025':'#28a745'},
+  ];
+  document.getElementById('scorecard').innerHTML=scores.map(s=>`
+    <div class="score-item">
+      <div class="sc-label">${s.l}</div>
+      <div class="sc-track"><div class="sc-fill" style="width:${s.v*100}%;background:${s.c}"></div></div>
+      <div class="sc-num" style="color:${s.c}">${(s.v*5).toFixed(1)}</div>
+    </div>`).join('');
+}
+
+// BUDGET CHART
+function drawBudgetChart(tpct,dur){
+  const cvs=document.getElementById('budget-chart');
+  const ctx=cvs.getContext('2d');
+  const W=cvs.offsetWidth,H=130;
+  cvs.width=W*devicePixelRatio;cvs.height=H*devicePixelRatio;
+  ctx.scale(devicePixelRatio,devicePixelRatio);
+  ctx.clearRect(0,0,W,H);
+  const cov=[10,20,30,50,75,100];
+  const pad={l:50,r:14,t:14,b:28};
+  const cW=W-pad.l-pad.r,cH=H-pad.t-pad.b;
+  const bW=cW/cov.length-10;
+  const sub=crisisOn?(BASELINE+SPIKE-NFA):1;
+  const amounts=cov.map(c=>(c/100)*TOTAL_HH*KG_PER_HH_MO*dur*sub/1e6);
+  const maxV=Math.max(...amounts,20);
+  const budget=+document.getElementById('budget-slider').value;
+
+  amounts.forEach((v,i)=>{
+    const x=pad.l+i*(bW+10);
+    const bH=(v/maxV)*cH;
+    const y=pad.t+cH-bH;
+    const ok=budget>=v;
+    ctx.fillStyle=ok?'rgba(40,167,69,.12)':'rgba(217,48,37,.1)';
+    ctx.fillRect(x,y,bW,bH);
+    ctx.strokeStyle=ok?'rgba(40,167,69,.5)':'rgba(217,48,37,.4)';
+    ctx.lineWidth=1;ctx.strokeRect(x,y,bW,bH);
+    ctx.fillStyle='#86868b';ctx.font=`9px -apple-system,sans-serif`;ctx.textAlign='center';
+    ctx.fillText(cov[i]+'%',x+bW/2,H-7);
+    ctx.fillStyle='#3d3d3f';ctx.font=`9px 'SF Mono',monospace`;
+    ctx.fillText(v>=1000?(v/1000).toFixed(0)+'B':v.toFixed(0)+'M',x+bW/2,y-4);
+  });
+
+  const lineY=pad.t+(1-Math.min(budget,maxV)/maxV)*cH;
+  ctx.strokeStyle='rgba(0,113,227,.65)';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);
+  ctx.beginPath();ctx.moveTo(pad.l,lineY);ctx.lineTo(W-pad.r,lineY);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#0071e3';ctx.font=`9px -apple-system,sans-serif`;ctx.textAlign='left';
+  ctx.fillText('₱'+budget+'M budget',pad.l+4,lineY-5);
+  ctx.fillStyle='#aeaeb2';ctx.textAlign='right';
+  ctx.fillText('₱M required',pad.l-4,pad.t+9);
+}
+
+update();
+window.addEventListener('resize',update);
+</script>
+</body>
+</html>
